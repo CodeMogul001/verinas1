@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 
 type DemoRecord = {
   id: string;
@@ -26,11 +26,35 @@ type DemoRecord = {
 };
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+type ApiStatus = "checking" | "online" | "offline";
 
 export default function DemoWorkbench() {
+  const [apiStatus, setApiStatus] = useState<ApiStatus>("checking");
   const [record, setRecord] = useState<DemoRecord | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function checkApi() {
+      try {
+        const response = await fetch(`${api}/health`, { cache: "no-store" });
+        if (!response.ok) throw new Error("API is unavailable");
+        const health: { status?: string } = await response.json();
+        if (health.status !== "ok") throw new Error("API is unavailable");
+        if (active) setApiStatus("online");
+      } catch {
+        if (active) setApiStatus("offline");
+      }
+    }
+
+    void checkApi();
+    const timer = window.setInterval(checkApi, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -44,23 +68,25 @@ export default function DemoWorkbench() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: data.get("title"), claim: data.get("claim"), project_name: data.get("project"), category: data.get("category") })
       });
-      if (!response.ok) throw new Error(`API returned ${response.status}. Start the FastAPI service and try again.`);
+      if (!response.ok) throw new Error(`The API returned ${response.status}. Try again in a moment.`);
       setRecord(await response.json());
+      setApiStatus("online");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not reach the local API.");
+      setApiStatus("offline");
+      setError(reason instanceof Error ? reason.message : "Could not reach the VeriNas API.");
     } finally {
       setBusy(false);
     }
   }
 
   return <section className="workbench" id="investigate">
-    <div className="workbench-head"><div><div className="eyebrow">INTERACTIVE WALKTHROUGH</div><h2>Investigate a claim</h2><p>See the request and report experience. This demo does not charge a wallet or run real research.</p></div><span className="demo-badge">SIMULATED</span></div>
+    <div className="workbench-head"><div><div className="eyebrow">INTERACTIVE WALKTHROUGH</div><h2>Investigate a claim</h2><p>See the request and report experience. This demo does not charge a wallet or run real research.</p></div><div className="workbench-status"><span className={`api-status ${apiStatus}`} role="status" aria-live="polite"><span className="api-status-dot" />API {apiStatus}</span><span className="demo-badge">SIMULATED</span></div></div>
     <form className="investigation-form" onSubmit={submit}>
       <label>Investigation title<input name="title" required minLength={4} maxLength={240} placeholder="e.g. Audit coverage check" /></label>
       <label>Project name<input name="project" required placeholder="Project or protocol" /></label>
       <label className="wide">Claim or question<textarea name="claim" required minLength={12} maxLength={5000} rows={4} placeholder="What would you like VeriNas to investigate?" /></label>
       <label>Category<select name="category"><option value="custom">Custom claim</option><option value="audit">Audit verification</option><option value="partnership">Partnership</option><option value="funding">Funding</option><option value="activity">Protocol activity</option></select></label>
-      <div className="form-end"><span>Live paid investigations are not enabled.</span><button className="primary" disabled={busy}>{busy ? "Preparing demo…" : "Run simulated walkthrough"} <span>↗</span></button></div>
+      <div className="form-end"><span>{apiStatus === "online" ? "Connected to the VeriNas API · live paid investigations are not enabled." : apiStatus === "checking" ? "Connecting to the VeriNas API…" : "API offline · reconnecting automatically."}</span><button className="primary" disabled={busy || apiStatus !== "online"}>{busy ? "Preparing demo…" : apiStatus === "online" ? "Run simulated walkthrough" : "Waiting for API"} <span>↗</span></button></div>
     </form>
     {error && <p className="error" role="alert">{error}</p>}
     {record && <div className="demo-report" aria-live="polite">
@@ -75,3 +101,4 @@ export default function DemoWorkbench() {
     </div>}
   </section>;
 }
+
