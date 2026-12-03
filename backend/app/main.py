@@ -39,6 +39,39 @@ class DemoInvestigationRequest(BaseModel):
     category: str = Field(default="custom")
 
 
+class DemoPaymentApproval(BaseModel):
+    approved: bool
+    amount: str = Field(default="0.1")
+    currency: str = Field(default="USDT0")
+
+
+@app.post(f"{settings.api_prefix}/demo/wallet/connect", tags=["demo"])
+async def connect_demo_wallet() -> dict:
+    """Return a clearly fictional demo wallet. This never contacts a wallet provider."""
+    return {
+        "connected": True,
+        "simulation": True,
+        "wallet_address": "0x" + hashlib.sha256(b"verinas-demo-wallet").hexdigest()[:40],
+        "message": "Simulated wallet connected. No wallet provider was contacted.",
+    }
+
+
+@app.post(f"{settings.api_prefix}/demo/payments", tags=["demo"])
+async def approve_demo_payment(payload: DemoPaymentApproval) -> dict:
+    """Simulate approval of the demo price; never transfers tokens or calls a chain."""
+    if payload.currency != "USDT0" or payload.amount != "0.1":
+        raise HTTPException(status_code=400, detail="Demo payment is fixed at 0.1 USDT0.")
+    return {
+        "status": "simulated_approved" if payload.approved else "simulated_rejected",
+        "approved": payload.approved,
+        "amount": "0.1",
+        "currency": "USDT0",
+        "simulation": True,
+        "transaction_hash": None,
+        "message": "Demo approval recorded. No USDT0 was transferred and no blockchain transaction occurred." if payload.approved else "Demo payment declined. No funds were transferred.",
+    }
+
+
 @app.get("/health", tags=["health"])
 async def health() -> dict[str, str]:
     return {"status": "ok", "service": "verinas-api"}
@@ -110,3 +143,4 @@ async def get_demo_investigation(investigation_id: str) -> dict:
     if record is None:
         raise HTTPException(status_code=404, detail="Demo case not found; demo cases are ephemeral.")
     return record
+
