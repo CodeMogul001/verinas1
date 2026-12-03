@@ -13,7 +13,10 @@ type DemoRecord = {
   };
 };
 
-const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const configuredApi = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+const pointsToLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(configuredApi);
+const api = process.env.NODE_ENV === "production" && pointsToLocalhost ? "" : configuredApi;
+const healthUrl = api ? `${api}/health` : "/api/health";
 type ApiStatus = "checking" | "online" | "offline";
 type InvestigationInput = { title: string; project: string; claim: string; category: string };
 const ideas: InvestigationInput[] = [
@@ -39,7 +42,7 @@ export default function DemoWorkbench() {
     let active = true;
     async function checkApi() {
       try {
-        const response = await fetch(`${api}/health`, { cache: "no-store" });
+        const response = await fetch(healthUrl, { cache: "no-store" });
         if (!response.ok) throw new Error("API is unavailable");
         const health: { status?: string } = await response.json();
         if (health.status !== "ok") throw new Error("API is unavailable");
